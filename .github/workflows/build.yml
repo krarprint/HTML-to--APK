@@ -20,28 +20,14 @@ jobs:
         run: |
           mkdir -p app/src/main/java/com/example/htmltoapk
           mkdir -p app/src/main/res/values
-          
-          # إنشاء ملف settings.gradle.kts
-          cat > settings.gradle.kts << 'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = "HTMLtoAPK"
-          include(":app")
-          EOF
 
-          # إنشاء ملف build.gradle.kts الخارجي
+          # إنشاء ملف الإعدادات الأساسي
+          echo 'pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }' > settings.gradle.kts
+          echo 'dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }' >> settings.gradle.kts
+          echo 'rootProject.name = "HTMLtoAPK"' >> settings.gradle.kts
+          echo 'include(":app")' >> settings.gradle.kts
+
+          # إنشاء ملف Gradle الخارجي
           cat > build.gradle.kts << 'EOF'
           plugins {
               id("com.android.application") version "8.2.0" apply false
@@ -49,14 +35,11 @@ jobs:
           }
           EOF
 
-          # إنشاء ملف gradle.properties
-          cat > gradle.properties << 'EOF'
-          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-          android.useAndroidX=true
-          kotlin.code.style=official
-          EOF
+          echo 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8' > gradle.properties
+          echo 'android.useAndroidX=true' >> gradle.properties
+          echo 'kotlin.code.style=official' >> gradle.properties
 
-          # إنشاء ملف app/build.gradle.kts
+          # إنشاء ملف build.gradle.kts الخاص بالتطبيق
           cat > app/build.gradle.kts << 'EOF'
           plugins {
               id("com.android.application")
@@ -98,7 +81,7 @@ jobs:
           }
           EOF
 
-          # إنشاء AndroidManifest.xml
+          # إنشاء ملف AndroidManifest.xml
           cat > app/src/main/AndroidManifest.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -119,7 +102,7 @@ jobs:
           </manifest>
           EOF
 
-          # إنشاء الكود البرمجي MainActivity.kt
+          # إنشاء كود التطبيق الرئيسي
           cat > app/src/main/java/com/example/htmltoapk/MainActivity.kt << 'EOF'
           package com.example.htmltoapk
 
@@ -146,6 +129,7 @@ jobs:
           import androidx.compose.ui.Modifier
           import androidx.compose.ui.draw.scale
           import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.graphics.vector.ImageVector
           import androidx.compose.ui.platform.LocalContext
           import androidx.compose.ui.text.font.FontWeight
           import androidx.compose.ui.unit.dp
@@ -255,7 +239,7 @@ jobs:
           }
 
           @Composable
-          fun AnimatedButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, isPrimary: Boolean, onClick: () -> Unit) {
+          fun AnimatedButton(text: String, icon: ImageVector, isPrimary: Boolean, onClick: () -> Unit) {
               val interactionSource = remember { MutableInteractionSource() }
               val isPressed by interactionSource.collectIsPressedAsState()
               val scale by animateFloatAsState(targetValue = if (isPressed) 0.90f else 1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy))
@@ -327,7 +311,7 @@ jobs:
           EOF
       
       - name: Build APK
-        run: gradle assembleRelease
+        run: gradle assembleRelease --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
