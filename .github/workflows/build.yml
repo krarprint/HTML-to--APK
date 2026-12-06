@@ -1,0 +1,336 @@
+name: Build Complete App
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.5
+
+      - name: Create Project Structure & Files
+        run: |
+          mkdir -p app/src/main/java/com/example/htmltoapk
+          mkdir -p app/src/main/res/values
+          
+          # إنشاء ملف settings.gradle.kts
+          cat > settings.gradle.kts << 'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "HTMLtoAPK"
+          include(":app")
+          EOF
+
+          # إنشاء ملف build.gradle.kts الخارجي
+          cat > build.gradle.kts << 'EOF'
+          plugins {
+              id("com.android.application") version "8.2.0" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.0" apply false
+          }
+          EOF
+
+          # إنشاء ملف gradle.properties
+          cat > gradle.properties << 'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          EOF
+
+          # إنشاء ملف app/build.gradle.kts
+          cat > app/build.gradle.kts << 'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+          android {
+              namespace = "com.example.htmltoapk"
+              compileSdk = 34
+              defaultConfig {
+                  applicationId = "com.example.htmltoapk"
+                  minSdk = 24
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+              buildFeatures { compose = true }
+              composeOptions { kotlinCompilerExtensionVersion = "1.5.1" }
+          }
+          dependencies {
+              implementation("androidx.core:core-ktx:1.12.0")
+              implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
+              implementation("androidx.activity:activity-compose:1.8.2")
+              implementation(platform("androidx.compose:compose-bom:2023.08.00"))
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.ui:ui-graphics")
+              implementation("androidx.compose.ui:ui-tooling-preview")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.compose.material:material-icons-extended")
+          }
+          EOF
+
+          # إنشاء AndroidManifest.xml
+          cat > app/src/main/AndroidManifest.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <application
+                  android:allowBackup="true"
+                  android:label="HTML to APK"
+                  android:supportsRtl="true"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <activity android:name=".WebViewActivity" android:exported="false" />
+              </application>
+          </manifest>
+          EOF
+
+          # إنشاء الكود البرمجي MainActivity.kt
+          cat > app/src/main/java/com/example/htmltoapk/MainActivity.kt << 'EOF'
+          package com.example.htmltoapk
+
+          import android.annotation.SuppressLint
+          import android.content.Context
+          import android.content.Intent
+          import android.content.res.Configuration
+          import android.os.Bundle
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.compose.animation.core.*
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.interaction.MutableInteractionSource
+          import androidx.compose.foundation.interaction.collectIsPressedAsState
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.rememberScrollState
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.foundation.verticalScroll
+          import androidx.compose.material.icons.Icons
+          import androidx.compose.material.icons.filled.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.scale
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import androidx.compose.ui.viewinterop.AndroidView
+          import kotlinx.coroutines.launch
+          import java.util.Locale
+
+          data class AppTheme(val name: String, val primary: Color, val secondary: Color, val background: Color, val surface: Color, val textColor: Color)
+
+          val themes = listOf(
+              AppTheme("الافتراضي", Color(0xFF009688), Color(0xFF4DB6AC), Color(0xFFF5F5F5), Color.White, Color.Black),
+              AppTheme("الذهبي", Color(0xFFFFD700), Color(0xFFFFC107), Color(0xFF1A1A1A), Color(0xFF2C2C2C), Color.White),
+              AppTheme("الأسود", Color(0xFF333333), Color(0xFF555555), Color(0xFF121212), Color(0xFF1E1E1E), Color.White),
+              AppTheme("الزمردي", Color(0xFF50C878), Color(0xFF2E8B57), Color(0xFF0B3D2E), Color(0xFF145A32), Color.White),
+              AppTheme("النيون", Color(0xFF39FF14), Color(0xFFFF073A), Color(0xFF000000), Color(0xFF111111), Color(0xFF39FF14)),
+              AppTheme("الليلي", Color(0xFFBB86FC), Color(0xFF3700B3), Color(0xFF121212), Color(0xFF1E1E1E), Color.White),
+              AppTheme("النهاري", Color(0xFF6200EE), Color(0xFF03DAC6), Color(0xFFFFFFFF), Color(0xFFF3F3F3), Color.Black)
+          )
+
+          fun changeLanguage(context: Context, lang: String) {
+              val locale = Locale(lang)
+              Locale.setDefault(locale)
+              val config = Configuration(context.resources.configuration)
+              config.setLocale(locale)
+              context.createConfigurationContext(config)
+          }
+
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContent {
+                      var currentTheme by remember { mutableStateOf(themes[0]) }
+                      val drawerState = rememberDrawerState(DrawerValue.Closed)
+                      val scope = rememberCoroutineScope()
+                      var currentStep by remember { mutableStateOf(1) }
+                      val context = LocalContext.current
+
+                      MaterialTheme(
+                          colorScheme = lightColorScheme(
+                              primary = currentTheme.primary,
+                              secondary = currentTheme.secondary,
+                              background = currentTheme.background,
+                              surface = currentTheme.surface,
+                              onPrimary = if (currentTheme.name == "الذهبي" || currentTheme.name == "النيون") Color.Black else Color.White,
+                              onBackground = currentTheme.textColor,
+                              onSurface = currentTheme.textColor
+                          )
+                      ) {
+                          ModalNavigationDrawer(
+                              drawerState = drawerState,
+                              drawerContent = {
+                                  ModalDrawerSheet {
+                                      Spacer(Modifier.height(30.dp))
+                                      Text("الإعدادات والثيمات", modifier = Modifier.padding(16.dp), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+                                      themes.forEach { theme ->
+                                          NavigationDrawerItem(
+                                              label = { Text(theme.name) },
+                                              selected = theme == currentTheme,
+                                              onClick = { currentTheme = theme; scope.launch { drawerState.close() } },
+                                              modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                                          )
+                                      }
+                                      Divider(modifier = Modifier.padding(vertical = 8.dp))
+                                      NavigationDrawerItem(label = { Text("العربية") }, icon = { Icon(Icons.Default.Language, null) }, selected = false, onClick = { changeLanguage(context, "ar"); scope.launch { drawerState.close() } })
+                                      NavigationDrawerItem(label = { Text("English") }, icon = { Icon(Icons.Default.Language, null) }, selected = false, onClick = { changeLanguage(context, "en"); scope.launch { drawerState.close() } })
+                                      Spacer(Modifier.weight(1f))
+                                      Text("المطور: @krs50", modifier = Modifier.padding(16.dp), fontSize = 14.sp, color = Color.Gray)
+                                  }
+                              }
+                          ) {
+                              Scaffold(
+                                  topBar = {
+                                      TopAppBar(
+                                          title = { Text("مشروع جديد - خطوة $currentStep/10", color = MaterialTheme.colorScheme.onPrimary) },
+                                          navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }) { Icon(Icons.Default.Menu, "Menu", tint = MaterialTheme.colorScheme.onPrimary) } },
+                                          colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primary)
+                                      )
+                                  }
+                              ) { padding ->
+                                  Box(modifier = Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                                      LinearProgressIndicator(progress = currentStep / 10f, modifier = Modifier.fillMaxWidth().height(8.dp), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                                      Column(modifier = Modifier.padding(top = 16.dp).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                                          when (currentStep) {
+                                              1 -> Step1Info()
+                                              2 -> Step2Content()
+                                              3 -> Step3Display()
+                                              4 -> Step4Permissions()
+                                              5 -> Step5Icon()
+                                              6 -> Step6Splash()
+                                              7 -> Step7WebView()
+                                              8 -> Step8Ads()
+                                              9 -> Step9Summary()
+                                              10 -> Step10Build()
+                                          }
+                                      }
+                                      Row(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                          AnimatedButton("رجوع", Icons.Default.ArrowBack, false) { if (currentStep > 1) currentStep-- }
+                                          AnimatedButton("التالي", Icons.Default.ArrowForward, true) { if (currentStep < 10) currentStep++ }
+                                      }
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun AnimatedButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, isPrimary: Boolean, onClick: () -> Unit) {
+              val interactionSource = remember { MutableInteractionSource() }
+              val isPressed by interactionSource.collectIsPressedAsState()
+              val scale by animateFloatAsState(targetValue = if (isPressed) 0.90f else 1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+              Button(onClick = onClick, interactionSource = interactionSource, modifier = Modifier.scale(scale).height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = if (isPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface, contentColor = if (isPrimary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary), shape = RoundedCornerShape(16.dp)) {
+                  Row(verticalAlignment = Alignment.CenterVertically) { Icon(icon, null); Spacer(Modifier.width(8.dp)); Text(text, fontWeight = FontWeight.Bold) }
+              }
+          }
+
+          @Composable
+          fun CardContainer(content: @Composable ColumnScope.() -> Unit) {
+              Card(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(4.dp), shape = RoundedCornerShape(16.dp)) {
+                  Column(modifier = Modifier.padding(16.dp), content = content)
+              }
+          }
+
+          @Composable fun Step1Info() { CardContainer { Text("معلومات التطبيق", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(16.dp)); OutlinedTextField(value = "", onValueChange = {}, label = { Text("اسم التطبيق") }, modifier = Modifier.fillMaxWidth()); Spacer(Modifier.height(8.dp)); OutlinedTextField(value = "com.htmltoapk.app", onValueChange = {}, label = { Text("اسم الحزمة") }, modifier = Modifier.fillMaxWidth()) } }
+          @Composable fun Step2Content() { CardContainer { Text("مصدر المحتوى", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(16.dp)); Button(onClick = {}, modifier = Modifier.fillMaxWidth()) { Text("اختر ملف HTML") } } }
+          @Composable fun Step3Display() { CardContainer { Text("إعدادات العرض", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(16.dp)); SwitchRow("إظهار شريط الحالة", true); SwitchRow("إظهار شريط الإجراءات", false); SwitchRow("إبقاء الشاشة قيد التشغيل", false) } }
+          @Composable fun Step4Permissions() { CardContainer { Text("الأذونات", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(16.dp)); SwitchRow("الإنترنت", true); SwitchRow("حالة الشبكة", true); SwitchRow("قراءة/كتابة التخزين", false) } }
+          @Composable fun Step5Icon() { CardContainer { Text("أيقونة التطبيق", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(16.dp)); Box(modifier = Modifier.size(100.dp).align(Alignment.CenterHorizontally), contentAlignment = Alignment.Center) { Icon(Icons.Default.Image, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary) } } }
+          @Composable fun Step6Splash() { CardContainer { Text("شاشة البداية", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(16.dp)); SwitchRow("تفعيل شاشة البداية", true) } }
+          @Composable fun Step7WebView() { CardContainer { Text("إعدادات WebView", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(16.dp)); SwitchRow("تفعيل الجافا سكريبت", true); SwitchRow("السماح بالوصول للملفات", false) } }
+          @Composable fun Step8Ads() { CardContainer { Text("إعلانات AdMob", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(16.dp)); SwitchRow("تفعيل الإعلانات", false) } }
+          @Composable fun Step9Summary() { CardContainer { Text("ملخص المشروع", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(16.dp)); Text("اسم التطبيق: ن"); Text("الحزمة: com.htmltoapk.app"); Text("الإصدار: 1.0 (1)"); Text("المحتوى: HTML محلي") } }
+          
+          @Composable
+          fun Step10Build() {
+              val context = LocalContext.current
+              CardContainer {
+                  Text("إعدادات المخرجات", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                  Spacer(Modifier.height(16.dp))
+                  Button(onClick = {
+                      val htmlContent = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width, initial-scale=1.0'></head><body style='text-align:center; padding-top: 50px; font-family: sans-serif;'><h1>مرحباً بك في تطبيقي!</h1><p>تم الإنشاء بواسطة @krs50</p></body></html>"
+                      val file = java.io.File(context.filesDir, "index.html")
+                      file.writeText(htmlContent)
+                      val intent = Intent(context, WebViewActivity::class.java)
+                      intent.putExtra("html_path", file.absolutePath)
+                      context.startActivity(intent)
+                  }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                      Icon(Icons.Default.Build, null); Spacer(Modifier.width(8.dp)); Text("بناء و معاينة التطبيق", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                  }
+              }
+          }
+
+          @Composable
+          fun SwitchRow(text: String, default: Boolean) {
+              var checked by remember { mutableStateOf(default) }
+              Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                  Text(text)
+                  Switch(checked = checked, onCheckedChange = { checked = it })
+              }
+          }
+
+          class WebViewActivity : ComponentActivity() {
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  val htmlPath = intent.getStringExtra("html_path")
+                  setContent {
+                      AndroidView(factory = { context ->
+                          android.webkit.WebView(context).apply {
+                              settings.javaScriptEnabled = true
+                              if (htmlPath != null) loadUrl("file://$htmlPath")
+                          }
+                      }, modifier = Modifier.fillMaxSize())
+                  }
+              }
+          }
+          EOF
+      
+      - name: Build APK
+        run: gradle assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: My-Built-App
+          path: app/build/outputs/apk/release/*.apk
